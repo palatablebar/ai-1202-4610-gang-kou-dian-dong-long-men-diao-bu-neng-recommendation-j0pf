@@ -1,6 +1,6 @@
 import math
 import re
-from typing import Dict, List, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple
 
 from cranecharge.charger_directory.contracts import ChargeBayCatalogItem
 from cranecharge.bay_recall.contracts import ChargeBayRecallHit, ChargeBayRecallResult
@@ -103,6 +103,20 @@ def crn_ips_weight(crn_exp_pos: int) -> float:
     return min(2.0, 1.0 / crn_prop)
 
 
+def _crn_competition_ranks(crn_order: Sequence[str], crn_score_map: Dict[str, float]) -> Dict[str, int]:
+    """按分数给竞赛排名（1224）：相同分数同名次，名次数组与输入顺序解耦。"""
+    crn_ranks: Dict[str, int] = {}
+    crn_prev_score: Optional[float] = None
+    for crn_idx, crn_iid in enumerate(crn_order):
+        crn_score = crn_score_map[crn_iid]
+        if crn_prev_score is not None and crn_score == crn_prev_score:
+            crn_ranks[crn_iid] = crn_ranks[crn_order[crn_idx - 1]]
+        else:
+            crn_ranks[crn_iid] = crn_idx + 1
+        crn_prev_score = crn_score
+    return crn_ranks
+
+
 def _crn_dual_pass(
     crn_vis_items: Sequence[ChargeBayCatalogItem],
     crn_qterms: Sequence[str],
@@ -127,14 +141,18 @@ def _crn_dual_pass(
 
     crn_bord = sorted(crn_bmap, key=lambda iid: (-crn_bmap[iid], iid))
     crn_sord = sorted(crn_smap, key=lambda iid: (-crn_smap[iid], iid))
-    crn_brk = {iid: idx + 1 for idx, iid in enumerate(crn_bord)}
-    crn_srk = {iid: idx + 1 for idx, iid in enumerate(crn_sord)}
+    # 竞赛排名（1224）：分数并列给相同秩次，避免 ID 字典序这类与匹配无关的因素
+    # 在同分时人为拉开 RRF，进一步保证曝光位置无法左右匹配排序。
+    crn_brk = _crn_competition_ranks(crn_bord, crn_bmap)
+    crn_srk = _crn_competition_ranks(crn_sord, crn_smap)
     crn_imap = {it.charger_id: it for it in crn_pool}
 
     crn_out: List[ChargeBayRecallHit] = []
     for crn_iid in crn_bord:
         crn_ra = crn_brk[crn_iid]
         crn_rb = crn_srk.get(crn_iid, len(crn_sord) + 1)
+        # 高曝光老桩纠偏：RRF 融合分仅反映双路秩次匹配度，不再乘曝光倾向权重，
+        # 避免“过去常排在前面”的老桩挤掉更匹配的候选；IPS 仍计算并随命中输出供审计。
         crn_rrf = (1.0 / (60.0 + crn_ra)) + (1.0 / (60.0 + crn_rb))
         crn_iw = crn_ips_weight(crn_imap[crn_iid].charger_exp_pos)
         crn_out.append(
@@ -142,7 +160,7 @@ def _crn_dual_pass(
                 charger_id=crn_iid,
                 crn_bm25=crn_bmap[crn_iid],
                 crn_sec_raw=crn_smap.get(crn_iid, 0.0),
-                crn_rrf=crn_rrf * (0.85 + 0.15 * crn_iw),
+                crn_rrf=crn_rrf,
                 crn_ips=crn_iw,
                 crn_matched=crn_mmap.get(crn_iid, ()),
                 crn_ch_note=crn_nmap.get(crn_iid, "crn_rrf"),

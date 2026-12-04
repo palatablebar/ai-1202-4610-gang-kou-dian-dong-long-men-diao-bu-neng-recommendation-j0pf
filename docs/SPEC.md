@@ -29,6 +29,10 @@
 - `GET /routes` → `200 OK`：返回全部已注册路由清单。
 - `GET /api/v1/editions` → `200 OK`：返回当前四维世代号与有效 Schema。
 - `GET|POST /api/v1/chargers` → `200 OK`：执行主查询，返回 `charger_options`、词典解析、可见性决策、召回轨迹、遥测摘要及绑定世代的 `receipt`。
+  - `charger_options[].is_new` / `cold_start` / `quota_class`：标记新桩、冷启动保底补位（常规召回漏命中的新液冷桩）与配额类别（`dual_gun` 双枪 / `regular` 常规）。
+  - `quota_allocation`：各配额类别实际签入回执的桩数；`quota_slots[].capacity/signed/left_empty`：各类别名额上限、签入数与留空数。双枪与常规配额相互独立，超出同类配额的桩不签入，凑不满则留空、不跨类借名额。
+  - `cold_start_ids`：本次因常规召回漏命中而走冷启动保底的新液冷桩 ID 列表；当常规召回零命中但冷启动保底生效时 `outcome_code` 为 `CRN_COLD_START_FALLBACK`。
+  - 最终名单顺序：新桩（含冷启动）整体排前，老桩按各自配额类别随后；`receipt.item_ids` 与 `charger_options` 的 ID 顺序严格一致，回执只签最终名单。
 - `POST /api/v1/lexicon` → `200 OK` / `400 Bad Request`：写入或更新词典规则并递增 `lexicon` 世代。
 - `POST /api/v1/catalog/stage` → `200 OK`：校验待发布批次，合法行写入暂存表，非法行原样返回至 `rejected`。
 - `POST /api/v1/catalog/publish` → `200 OK` / `409 Conflict`：校验 `expected_generation` 乐观锁后签发新世代。

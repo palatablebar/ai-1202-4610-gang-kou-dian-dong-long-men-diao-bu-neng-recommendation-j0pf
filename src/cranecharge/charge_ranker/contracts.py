@@ -19,6 +19,9 @@ class ChargeBayRankedEntry:
     crn_qstart: int = -1
     crn_qend: int = -1
     crn_members: Tuple[str, ...] = field(default_factory=tuple)
+    crn_is_new: bool = False
+    crn_cold_start: bool = False
+    crn_quota_class: str = "regular"
 
     def serialize_crn_entry(self) -> Dict[str, Any]:
         crn_out: Dict[str, Any] = {
@@ -35,6 +38,9 @@ class ChargeBayRankedEntry:
             },
             "decision_reason": self.crn_dec_reason,
             "ood_rejected": self.crn_ood,
+            "is_new": self.crn_is_new,
+            "cold_start": self.crn_cold_start,
+            "quota_class": self.crn_quota_class,
         }
         if self.crn_exp_arm:
             crn_out["assigned_arm"] = self.crn_exp_arm
@@ -50,6 +56,23 @@ class ChargeBayRankedEntry:
 
 
 @dataclass(frozen=True)
+class ChargeBayQuotaSlot:
+    """单个配额类别的名额台账：名额上限、实际签入数与留空数（超出上限的候选不签入回执）。"""
+
+    crn_class: str
+    crn_capacity: int
+    crn_signed: int
+
+    def serialize_crn_slot(self) -> Dict[str, Any]:
+        return {
+            "quota_class": self.crn_class,
+            "capacity": self.crn_capacity,
+            "signed": self.crn_signed,
+            "left_empty": max(0, self.crn_capacity - self.crn_signed),
+        }
+
+
+@dataclass(frozen=True)
 class ChargeBayRankingPlan:
     crn_outcome_code: str
     crn_entries: Tuple[ChargeBayRankedEntry, ...] = field(default_factory=tuple)
@@ -58,12 +81,16 @@ class ChargeBayRankingPlan:
     crn_tripped: bool = False
     crn_trip_msg: str = ""
     crn_answer: str = ""
+    crn_quota_slots: Tuple[ChargeBayQuotaSlot, ...] = field(default_factory=tuple)
+    crn_cold_start_ids: Tuple[str, ...] = field(default_factory=tuple)
 
     def serialize_crn_plan(self) -> Dict[str, Any]:
         return {
             "outcome_code": self.crn_outcome_code,
             "charger_options": [e.serialize_crn_entry() for e in self.crn_entries],
             "quota_allocation": dict(self.crn_quotas),
+            "quota_slots": [s.serialize_crn_slot() for s in self.crn_quota_slots],
+            "cold_start_ids": list(self.crn_cold_start_ids),
             "experiment_arm": self.crn_exp_arm,
             "breaker_tripped": self.crn_tripped,
             "breaker_reason": self.crn_trip_msg,

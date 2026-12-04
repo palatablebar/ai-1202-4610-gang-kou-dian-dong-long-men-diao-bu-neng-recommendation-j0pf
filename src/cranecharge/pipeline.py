@@ -88,6 +88,9 @@ class ChargerPlanPipeline:
                 subject_id,
                 layer,
                 at,
+                crn_parsed=parsed,
+                crn_vis=visibility,
+                crn_tzone=zone,
             )
             slip = self.crn_audit.issue_crn_receipt(
                 parsed,
@@ -105,6 +108,8 @@ class ChargerPlanPipeline:
                 "outcome_code": plan_data["outcome_code"],
                 "charger_options": plan_data["charger_options"],
                 "quota_allocation": plan_data["quota_allocation"],
+                "quota_slots": plan_data["quota_slots"],
+                "cold_start_ids": plan_data["cold_start_ids"],
                 "experiment_arm": plan_data["experiment_arm"],
                 "breaker_tripped": plan_data["breaker_tripped"],
                 "breaker_reason": plan_data["breaker_reason"],
